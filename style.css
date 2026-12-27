@@ -279,3 +279,9 @@ body.match-page-open{overflow-x:clip}
 .standing-zones span{display:inline-flex;gap:6px;align-items:center;color:var(--text,#eee)}
 .standing-zones i{width:9px;height:9px;border-radius:2px;background:var(--zone);flex:none}
 .standing-zone-note{font-size:10px;color:var(--muted,#a5a5a5);line-height:1.45;margin:0;padding:0 12px 12px}
+
+/* Live data, verified scorer state and readable competition crests. */
+.feed-group .time span.live-text{white-space:nowrap;overflow-wrap:normal;font-size:11px;color:#40d78a!important}.goal-validation{display:block;font-size:11px;color:#bdc3c9;font-weight:500;padding:4px 0}.match-scorers .goal-validation{width:100%;text-align:center}.match-scorers .scorer-home .event-symbol{color:var(--home-color,#40d78a)}.match-scorers .scorer-away .event-symbol{color:var(--away-color,#40d78a)}.match-mini .live-clock{color:#40d78a!important}.league-title .league-logo img,.match-competition-card .league-logo img{filter:drop-shadow(0 0 1px #9998)}
+
+/* Flagpedia PNG flags, independent of the operating system emoji font. */
+.country-info{display:inline-flex;align-items:center;gap:6px;max-width:100%;white-space:nowrap;vertical-align:middle}.country-info .country-flag{width:19px;height:14px;object-fit:cover;display:inline-block;flex:none;border-radius:2px;box-shadow:0 0 0 1px #ffffff16}.country-info .country-flag[hidden]{display:none}.match-comp-meta .country-info{display:inline-flex}.league-hero-meta .country-info .country-flag{width:24px;height:18px}
