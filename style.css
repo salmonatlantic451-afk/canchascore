@@ -272,3 +272,10 @@ body.match-page-open{overflow-x:clip}
 .tv-symbol img[hidden]{display:none}.tv-symbol svg{width:21px;height:21px}
 .player-avatar img{object-fit:cover;object-position:center 25%;z-index:1}.player-avatar img[hidden]{display:none}
 .extra-form{padding:12px 0;border-bottom:1px solid #333}.extra-form small{color:var(--muted)}.lineup-warning{padding:12px;background:#ff76251c;color:#ffa175;border-radius:8px}.lineup-subhead{font-size:13px;padding:10px 12px;color:var(--muted)}
+
+/* Qualification and relegation markers preserve the club's own colors. */
+.compact-table .standing-zone-rank{box-shadow:inset 3px 0 0 var(--zone);font-weight:800;color:var(--zone)}
+.standing-zones{display:flex;flex-wrap:wrap;gap:9px 13px;padding:13px 12px 9px;border-top:1px solid var(--line,#333);font-size:11px}
+.standing-zones span{display:inline-flex;gap:6px;align-items:center;color:var(--text,#eee)}
+.standing-zones i{width:9px;height:9px;border-radius:2px;background:var(--zone);flex:none}
+.standing-zone-note{font-size:10px;color:var(--muted,#a5a5a5);line-height:1.45;margin:0;padding:0 12px 12px}
