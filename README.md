@@ -1,10 +1,9 @@
 # CanchaScore
+Interface esportiva responsiva (versão web 41).
 
-Interface web esportiva responsiva, versão 0.9.8. Frontend público; credenciais não fazem parte deste repositório.
+- GitHub Pages: https://salmonatlantic451-afk.github.io/canchascore/
+- Backend e login: https://footix-stats.infinitedune256.chatgpt.site/
+- As consultas públicas usam o backend; login e administração permanecem no site protegido. Nenhuma credencial é armazenada neste repositório.
+- A automação de escudos consulta fontes verificadas e valida PNG, com cache e limite de buscas. Dados indisponíveis não são simulados.
 
-- Interface: placares, ligas, favoritos, notícias, estatísticas, escalações e mídia.
-- Backend: [CanchaScore](https://footix-stats.infinitedune256.chatgpt.site), separado da hospedagem estática.
-- As fontes retornam cobertura diferente por partida. Não há resultados simulados; dados indisponíveis ficam sinalizados.
-- A versão GitHub Pages usa a API de consulta do backend quando autorizada. A configuração privada das chaves é feita no servidor, nunca no navegador público.
-
-O arquivo `canchascore-source.zip` contém a estrutura original de frontend, Worker, migrações e script de build, sem identidade de hospedagem nem credenciais. Dados e marcas de terceiros conservam suas respectivas atribuições e direitos.
+O arquivo `canchascore-source.zip` contém a estrutura original do frontend, Worker, migrações, testes e script de build, sem identidade de hospedagem nem credenciais. Dados e marcas de terceiros mantêm suas atribuições e direitos.
