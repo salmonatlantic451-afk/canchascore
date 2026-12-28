@@ -8,7 +8,11 @@ function accountMsg(msg){const el=$('#account-message');if(el)el.textContent=msg
 function accountLoading(form,busy){accountBusy=busy;for(const b of form.querySelectorAll('button,input'))b.disabled=busy;if(!busy)updateAccountResend()}
 function accountSeal(){return '<div class="account-security">'+ico('check')+' Sem senha. Seu código é de uso único.</div>'}
 function accountAvatar(value){return '<span class="fav-profile-avatar account-avatar" id="account-avatar-preview">'+(value?'<img src="'+esc(value)+'" alt="Foto de perfil">':ico('profile'))+'</span>'}
-function openLocalProfile(){state.modal={type:'account-login'};modal('<div class="fav-profile-hero">'+accountAvatar('')+'<h2 id="modalTitle">Meu perfil</h2><p>Entre com seu e-mail no CanchaScore para acessar sua conta e salvar a fotografia.</p><a class="primary" href="https://footix-stats.infinitedune256.chatgpt.site/" target="_blank" rel="noopener">Abrir login do CanchaScore</a></div>')}
+function openLocalProfile(){
+ if(!accountState.checked){state.modal={type:'account-loading'};modal('<div class="fav-profile-hero">'+accountAvatar('')+'<h2 id="modalTitle">Meu perfil</h2><p>Verificando sua conta…</p></div>');return}
+ if(!accountState.available){openDeviceProfile();return}
+ if(accountState.profile){openAccountEditor();return}accountEmail='';openAccountLogin();
+}
 function openAccountLogin(){
  state.modal={type:'account-login'};
  modal('<div class="fav-profile-hero">'+accountAvatar('')+'<h2 id="modalTitle">Entrar ou criar conta</h2><p>Informe seu e-mail para receber o código de acesso.</p></div><form id="account-email-form" class="fav-profile-form"><label>E-mail<input type="email" name="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="seu@email.com" value="'+esc(accountEmail)+'"></label><button class="primary" type="submit">Enviar código</button><p id="account-message" role="status" class="account-message"></p></form>'+accountSeal());
