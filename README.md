@@ -1,5 +1,5 @@
 # CanchaScore
-Interface esportiva responsiva (versão web 41).
+Interface esportiva responsiva (versão web 42).
 
 - GitHub Pages: https://salmonatlantic451-afk.github.io/canchascore/
 - Backend e login: https://footix-stats.infinitedune256.chatgpt.site/
