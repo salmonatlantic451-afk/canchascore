@@ -74,7 +74,7 @@ function newWorldQuestion(mode,row,extra=false){
  if(stad&&(!/^Q\d+$/.test(id)||!row[4]||!/^by(?:-sa)?\/\d\.\d$/.test(row[5])||(extra?!/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(row[10]||''):!/^quiz-world-stadiums-\d+\.webp$/.test(row[6]||'')||!Number.isInteger(row[7]))))return null;
  if(!stad&&(!/^\d+$/.test(id)||!Number.isInteger(row[3])||row[3]<1900||row[3]>2100))return null;
  const level=extra?3:quizWorldDifficulty(mode,row),optionKey=stad?stadiumIdentity:crestAliasKey,seen=new Set([optionKey(answer)]),wrong=[];
- let pool=worldQuizRows[mode],similar=pool.filter(x=>stad?quizWorldDifficulty(mode,x)===level:x[6]===row[6]);
+ let pool=worldQuizRows[mode];if(stad&&typeof WORLD_STADIUM_ORIGINAL_COUNT!=='undefined'&&(extra||pool.indexOf(row)<WORLD_STADIUM_ORIGINAL_COUNT))pool=pool.slice(0,WORLD_STADIUM_ORIGINAL_COUNT);let similar=pool.filter(x=>stad?quizWorldDifficulty(mode,x)===level:x[6]===row[6]);
  for(const list of [similar,pool]){if(!list.length)continue;let start=crestHash(mode+':'+id)%list.length;for(let i=0;i<list.length&&wrong.length<3;i++){let x=list[(start+i)%list.length],o=stad?x[1]:x[2],k=optionKey(o);if(!k||seen.has(k))continue;seen.add(k);wrong.push(o)}}
  if(wrong.length!==3)return null;
  let correct=crestHash('answer:'+mode+':'+id)%4;wrong.splice(correct,0,answer);
@@ -96,7 +96,7 @@ async function refreshQuizWorld(){
   if(!result.available||!Array.isArray(result.questions))return;
   for(let r of result.questions){let q=newWorldQuestion(mode,r,true);if(q){CANCHA_QUIZ.push(q);quizWorldExtras[mode].push(r)}}
   save('quiz-extra-'+mode+'-v1',quizWorldExtras[mode]);save('quiz-sync-'+mode+'-v1',{cursor:result.nextCursor||0,at});
- }));if(state.page==='challenge'&&!state.modal)render()}catch{}finally{quizWorldSyncing=false}
+ }));if(state.page==='challenge'&&!state.modal){warmChallengeMedia();render()}}catch{}finally{quizWorldSyncing=false}
 }
 function worldStadiumMedia(q,done){
  let visual;
@@ -150,16 +150,108 @@ function crestStyle(q,done){
  const mask=covers[id]||'none';
  return ' class="mystery-badge" style="clip-path:'+crestMasks[id]+';-webkit-mask-image:'+mask+';mask-image:'+mask+'"';
 }
-function challengeQuestion(mode,q,review=false,promoted=false){
+// Media is loaded once and decoded before the question becomes visible. Retain a small LRU of decoded assets.
+const quizPortraits=new Map((typeof QUIZ_PORTRAITS==='undefined'?[]:QUIZ_PORTRAITS).map(r=>[r[0],r]));
+const quizImages=new Map(),quizMedia=new Map();
+let quizRequest=0;
+function quizBounded(p,ms){return new Promise(resolve=>{let t=setTimeout(()=>resolve(null),ms);Promise.resolve(p).then(v=>{clearTimeout(t);resolve(v)},()=>{clearTimeout(t);resolve(null)})})}
+function primeQuizImage(url){
+ if(!url)return Promise.resolve(false);
+ let existing=quizImages.get(url);if(existing&&(existing.status!=='failed'||Date.now()-existing.at<60000)){quizImages.delete(url);quizImages.set(url,existing);return existing.promise}
+ let img=new Image(),r={img,status:'pending',at:Date.now()};r.promise=new Promise(resolve=>{
+  let finished=false,t=setTimeout(()=>finish(false),5000);
+  function finish(ok){if(finished)return;finished=true;clearTimeout(t);img.onload=img.onerror=null;r.status=ok?'ready':'failed';r.at=Date.now();resolve(ok)}
+  img.onload=async()=>{if(img.naturalWidth<50||img.naturalHeight<50)return finish(false);try{if(typeof img.decode==='function')await img.decode();finish(true)}catch{finish(false)}};
+  img.onerror=()=>finish(false);img.src=url;
+ });
+ quizImages.set(url,r);
+ if(quizImages.size>10)for(const [k,v] of quizImages){if(quizImages.size<=10)break;if(k!==url&&v.status!=='pending')quizImages.delete(k)}
+ return r.promise;
+}
+function quizStaticMedia(q){
+ if(q.mode==='stadium')return {url:q.sheet?'./'+q.sheet:q.photo||'./'+q.img};
+ if(q.mode==='career'){
+  let r=quizPortraits.get(q.id);if(r)return {url:'./'+r[4],portrait:r};
+ }
+ return null;
+}
+function quizPortraitTitle(q){
+ if(q.newWorld&&/^https:\/\/en\.wikipedia\.org\/wiki\//.test(q.source||''))try{return decodeURIComponent(q.source.split('/wiki/')[1]).replaceAll('_',' ')}catch{}
+ return ({'Luis Suárez':'Luis Suárez','Ronaldinho Gaúcho':'Ronaldinho'})[q.player]||q.player;
+}
+function ensureQuizMedia(q){
+ if(!q||!['career','stadium'].includes(q.mode))return Promise.resolve(null);
+ let r=quizMedia.get(q.id);if(r&&(r.status==='pending'||(r.status==='ready'&&quizImages.get(r.media?.url)?.status==='ready')||(r.status==='failed'&&Date.now()-r.at<120000)))return r.promise;
+ r={status:'pending',at:Date.now(),media:null};
+ r.promise=(async()=>{
+  let m=quizStaticMedia(q);
+  if(!m&&q.mode==='career'){
+   // Exact biography title, not a guessed image search. The server checks the source and license.
+   let p=await quizBounded(api('/api/quiz-portrait?title='+encodeURIComponent(quizPortraitTitle(q))),3500);
+   if(p&&/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(p.url||'')&&/^https:\/\/commons\.wikimedia\.org\/wiki\//.test(p.source||'')&&p.author&&p.license)m={url:p.url,credit:p};
+  }
+  if(m&&await primeQuizImage(m.url)){r.status='ready';r.media=m;return m}
+  r.status='failed';r.at=Date.now();return null;
+ })().catch(()=>{r.status='failed';r.at=Date.now();return null});
+ quizMedia.set(q.id,r);
+ if(quizMedia.size>24)for(const [k,v] of quizMedia){if(quizMedia.size<=24)break;if(k!==q.id&&v.status!=='pending')quizMedia.delete(k)}
+ return r.promise;
+}
+function warmChallengeMode(mode){
+ if(!['career','stadium'].includes(mode))return;
  const p=challengeModeProgress(mode);
- if(!q){if(!p.next){state.modal={type:'challenge-player',mode};modal('<div class="challenge-question"><div class="challenge-complete">'+ico('trophy')+'</div><h2 id="modalTitle">Desafio concluído!</h2><p>Você acertou '+p.correct+' de '+p.all.length+' perguntas.</p><button class="primary" data-challenge-review="'+mode+'">Revisar respostas</button><button class="small-btn" data-close>Voltar</button></div>');return}q=p.next}
- const done=Object.hasOwn(state.quiz,q.id),ans=state.quiz[q.id],n=p.all.indexOf(q)+1,questionMedia=q.newWorld&&mode==='stadium'?worldStadiumMedia(q,done):q.world?worldCrestMedia(q,done):q.img?'<div class="challenge-question-art art-'+mode+'"><img'+crestStyle(q,done)+' src="./'+esc(q.img)+'" alt="'+(mode==='stadium'?'Fotografia de um estádio':'Escudo de um clube')+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><p hidden>Imagem indisponível. '+(mode==='crest'?'<button class="small-btn" data-retry-crest>Tentar novamente</button>':esc(q.clue))+'</p></div>':'<div class="challenge-person">'+ico('profile')+'<b>'+esc(q.player)+'</b></div>';
+ for(const q of p.all.filter(q=>!Object.hasOwn(state.quiz,q.id)&&!worldCrestSkipped.has(q.id)).slice(0,3))ensureQuizMedia(q);
+}
+function warmChallengeMedia(){warmChallengeMode('career');warmChallengeMode('stadium')}
+function careerQuestionMedia(q){
+ let m=quizMedia.get(q.id)?.media,r=m?.portrait,art='',credit='';
+ if(m){
+  art='<canvas class="quiz-player-portrait quiz-ready-media" width="192" height="192" role="img" aria-label="Foto de '+esc(q.player)+'"></canvas>';
+  if(r)credit='<small class="quiz-player-credit">'+link(r[1],r[2])+(r[3]==='pd'?' · Domínio público · recorte':r[3]?' · '+link('https://creativecommons.org/licenses/'+r[3]+'/','CC '+r[3].toUpperCase())+' · recorte':'')+'</small>';
+  else if(m.credit)credit='<small class="quiz-player-credit">'+link(m.credit.source,m.credit.author)+' · '+esc(m.credit.license)+'</small>';
+ }else art='<span class="quiz-no-portrait">Foto não disponível</span>';
+ return '<div class="challenge-person challenge-portrait-card">'+art+'<b>'+esc(q.player)+'</b>'+credit+'</div>';
+}
+function readyStadiumMedia(q,done){
+ let m=quizMedia.get(q.id)?.media;
+ if(!m)return done?'<div class="challenge-question-art art-stadium"><p>Fotografia indisponível.</p></div>':'';
+ return '<div class="challenge-question-art art-stadium"><canvas class="world-stadium-tile quiz-ready-media" width="640" height="360" role="img" aria-label="Fotografia de um estádio"></canvas></div>'+(q.author?'<small class="stadium-credit">'+esc(q.author)+' · '+link('https://creativecommons.org/licenses/'+q.license+'/','CC '+q.license.toUpperCase())+' · foto redimensionada</small>':'');
+}
+function drawQuizMedia(q,panel){
+ const canvas=panel.querySelector('.quiz-ready-media'),m=quizMedia.get(q.id)?.media,img=quizImages.get(m?.url)?.img;if(!canvas||!img)return;
+ const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ if(!c)return;
+ let tile=q.mode==='career'&&m.portrait?[m.portrait[5],m.portrait[6],m.portrait[7]]:q.mode==='stadium'&&q.sheet?[q.stadiumTile,q.sheetRows,q.sheetCols]:null;
+ if(tile){let [k,rows,cols]=tile,sw=img.naturalWidth/cols,sh=img.naturalHeight/rows;c.drawImage(img,k%cols*sw,Math.floor(k/cols)*sh,sw,sh,0,0,w,h);return}
+ if(q.mode==='career'){let sw=Math.min(img.naturalWidth,img.naturalHeight),sx=(img.naturalWidth-sw)/2,sy=(img.naturalHeight-sw)*.25;c.drawImage(img,sx,sy,sw,sw,0,0,w,h);return}
+ let ratio=Math.min(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*ratio,dh=img.naturalHeight*ratio;c.fillStyle='#121212';c.fillRect(0,0,w,h);c.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);
+}
+function challengeQuestion(mode,q,review=false,promoted=false){
+ const request=++quizRequest;q=q||challengeModeProgress(mode).next;
+ if(!q||!['career','stadium'].includes(mode))return renderChallengeQuestion(mode,q,review,promoted);
+ const ready=quizMedia.get(q.id);
+ if(ready?.status==='ready'&&quizImages.get(ready.media?.url)?.status==='ready'){warmChallengeMode(mode);return renderChallengeQuestion(mode,q,review,promoted)}
+ if(ready?.status==='failed'&&Date.now()-ready.at<120000)return renderChallengeQuestion(mode,q,review,promoted);
+ state.modal={type:'challenge-player',mode,id:q.id,review,preparing:request};
+ modal('<div class="challenge-question quiz-preparing"><button class="quiz-back" data-close>'+ico('left')+'Voltar</button><div class="quiz-loading-art" aria-hidden="true"></div><h2 id="modalTitle">Preparando pergunta…</h2><p role="status">Carregando a fotografia.</p></div>');
+ ensureQuizMedia(q).then(()=>{if(state.modal?.preparing===request&&quizRequest===request){warmChallengeMode(mode);renderChallengeQuestion(mode,q,review,promoted)}});
+ warmChallengeMode(mode);
+}
+function renderChallengeQuestion(mode,q,review=false,promoted=false){
+ const p=challengeModeProgress(mode);
+ if(!q){if(!p.next){state.modal={type:'challenge-player',mode};modal('<div class="challenge-question"><div class="challenge-complete">'+ico('trophy')+'</div><h2 id="modalTitle">'+(p.answered===p.all.length?'Desafio concluído!':'Perguntas disponíveis concluídas')+'</h2><p>Você acertou '+p.correct+' de '+p.answered+' perguntas respondidas.</p><button class="primary" data-challenge-review="'+mode+'">Revisar respostas</button><button class="small-btn" data-close>Voltar</button></div>');return}q=p.next}
+ if(mode==='stadium'&&quizMedia.get(q.id)?.status!=='ready'&&!Object.hasOwn(state.quiz,q.id)){
+  state.modal={type:'challenge-player',mode,id:q.id,review};
+  modal('<div class="challenge-question"><button class="quiz-back" data-close>'+ico('left')+'Voltar</button><h2 id="modalTitle">Foto indisponível</h2><p>Não foi possível carregar este estádio. Sua pontuação não será alterada.</p><button class="primary" data-skip-world-stadium>Próxima pergunta</button><button class="small-btn" data-retry-quiz-photo>Tentar novamente</button></div>');return;
+ }
+ const done=Object.hasOwn(state.quiz,q.id),ans=state.quiz[q.id],n=p.all.indexOf(q)+1,questionMedia=mode==='career'?careerQuestionMedia(q):mode==='stadium'?readyStadiumMedia(q,done):q.world?worldCrestMedia(q,done):q.img?'<div class="challenge-question-art art-'+mode+'"><img'+crestStyle(q,done)+' src="./'+esc(q.img)+'" alt="'+(mode==='stadium'?'Fotografia de um estádio':'Escudo de um clube')+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><p hidden>Imagem indisponível. '+(mode==='crest'?'<button class="small-btn" data-retry-crest>Tentar novamente</button>':esc(q.clue))+'</p></div>':'<div class="challenge-person">'+ico('profile')+'<b>'+esc(q.player)+'</b></div>';
  state.modal={type:'challenge-player',mode,id:q.id,review};
  modal('<div class="challenge-question"><button class="quiz-back" data-close>'+ico('left')+'Voltar</button><h2 id="modalTitle">'+esc(CHALLENGE_MODES[mode].title)+'</h2><div class="challenge-question-meta"><span>'+challengeLevels[q.level]+'</span><span>'+n+' de '+p.all.length+'</span></div><div class="challenge-question-bar" role="progressbar" aria-valuenow="'+p.answered+'" aria-valuemax="'+p.all.length+'" aria-valuemin="0"><span style="width:'+p.pct+'%"></span></div>'+questionMedia+'<h3>'+esc(q.q)+'</h3>'+quizOptions(q,done,ans,'challenge-answer')+(done?'<div class="quiz-feedback '+(ans===q.correct?'correct':'incorrect')+'" role="status"><strong>'+ico(ans===q.correct?'check':'info')+(ans===q.correct?'Resposta correta!':'Resposta: '+esc(q.opts[q.correct]))+'</strong>'+(mode==='crest'?'':'<p>'+esc(q.detail)+'</p>')+(promoted?'<p>Nova patente: '+esc(quizProgress().rank[0])+'!</p>':'')+(q.source?'<small>'+link(q.source,q.author?'Foto: '+q.author:'Fonte da informação')+(q.license?' · '+link('https://creativecommons.org/licenses/'+q.license+'/','Licença Creative Commons'):'')+'</small>':'')+'</div><button class="primary challenge-continue" data-challenge-next="'+mode+'">'+(review?(n===p.all.length?'Finalizar revisão':'Próxima resposta'):(p.next?'Próxima pergunta':'Ver resultado'))+ico('right')+'</button>':'')+'</div>');
- const panel=$('#back .modal');panel.scrollTop=done&&!review?panel.scrollHeight:0;if(q.world&&q.logo&&!done)prepareDynamicCrest(q);if(q.newWorld&&q.mode==='stadium')prepareWorldStadium(q,done);
+ const panel=$('#back .modal');drawQuizMedia(q,panel);panel.scrollTop=done&&!review?panel.scrollHeight:0;if(q.world&&q.logo&&!done)prepareDynamicCrest(q);
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if('retryQuizPhoto'in d){const q=CANCHA_QUIZ.find(x=>x.id===state.modal?.id);if(q){const m=quizStaticMedia(q);if(m)quizImages.delete(m.url);quizMedia.delete(q.id);challengeQuestion(q.mode,q)}return}
  if('skipWorldStadium'in d){let id=state.modal?.id;if(id)worldCrestSkipped.add(id);challengeQuestion('stadium');return}
  if('skipCrest'in d){let id=state.modal?.id;if(id)worldCrestSkipped.add(id);challengeQuestion('crest');return}
  if('retryCrest'in d){const q=CANCHA_QUIZ.find(x=>x.id===state.modal?.id);if(q)challengeQuestion(q.mode,q);return}
@@ -172,6 +264,6 @@ document.addEventListener('click',e=>{
  const p=challengeModeProgress(mode);
  if(d.challengeReview){challengeQuestion(mode,p.all[0],true);return}
  const q=p.all.find(x=>x.id===state.modal?.id);
- if('challengeAnswer'in d&&q&&!Object.hasOwn(state.quiz,q.id)){let answer=Number(d.challengeAnswer);if(!Number.isInteger(answer)||answer<0||answer>=q.opts.length)return;let promoted=awardAnswer(q,answer);render();challengeQuestion(mode,q,false,promoted);return}
+ if('challengeAnswer'in d&&q&&!Object.hasOwn(state.quiz,q.id)){let answer=Number(d.challengeAnswer);if(!Number.isInteger(answer)||answer<0||answer>=q.opts.length)return;let promoted=awardAnswer(q,answer);warmChallengeMode(mode);render();challengeQuestion(mode,q,false,promoted);return}
  if(d.challengeNext){if(state.modal?.review){let next=p.all[p.all.indexOf(q)+1];if(next)challengeQuestion(mode,next,true);else{closeModal();render()}}else challengeQuestion(mode)}
 },true);

@@ -549,3 +549,19 @@ body[data-page="favoritos"] .fav-entity-main .crest,body[data-page="favoritos"] 
 .fav-center .fav-nav{margin-bottom:12px}.fav-center .fav-date-block{margin:16px 0 20px}.fav-center .fav-date-block:first-of-type{margin-top:8px}.fav-center .match-feed{width:100%;margin:0;padding:0}.fav-center .feed-group{width:100%}
 
 .world-stadium-tile{width:min(100%,calc(clamp(130px,24vh,205px) * 16 / 9));aspect-ratio:16/9;background-repeat:no-repeat;background-color:#121212}.stadium-credit{display:block;color:var(--muted);font-size:10px;margin:4px 0 8px;overflow-wrap:anywhere}.world-stadium-remote[hidden],.world-stadium-error[hidden]{display:none!important}
+
+/* v54: real, decoded portraits on first-club questions */
+.challenge-person.challenge-portrait-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px;background:radial-gradient(ellipse at 50% 10%,#30302f,#171717 72%);border:1px solid #343434;color:var(--text);text-align:center}
+.quiz-player-portrait{display:block;width:clamp(96px,22vh,132px);height:clamp(96px,22vh,132px);border-radius:50%;border:2px solid #ffffff25;background-color:#232629;background-repeat:no-repeat;object-fit:cover;object-position:50% 25%;flex:none}
+.challenge-portrait-card b{font-size:18px;color:var(--text)}
+.quiz-player-credit{font-size:10px;color:var(--muted);line-height:1.4;max-width:100%;overflow-wrap:anywhere;display:block}
+.quiz-player-credit a{color:var(--muted)}
+.quiz-no-portrait{font-size:12px;color:var(--muted)}
+.quiz-preparing{text-align:center;min-height:260px}
+.quiz-preparing .quiz-back{text-align:left}
+.quiz-loading-art{width:44px;height:44px;margin:38px auto 18px;border-radius:50%;border:3px solid #4a3a2c;border-top-color:var(--brand-orange-text);animation:quizspin .8s linear infinite}
+.quiz-preparing p{color:var(--muted);font-size:13px}
+@keyframes quizspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.quiz-loading-art{animation:none}}
+
+.quiz-ready-media.world-stadium-tile{display:block;height:auto;max-height:100%;object-fit:contain}.quiz-ready-media.quiz-player-portrait{display:block}
