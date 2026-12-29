@@ -146,11 +146,12 @@ const CLUBS={
     "sao-paulo-now.png",
     null
   ],
+  "Barcelona SC": ["Barcelona SC","BSC","#e4bc00",null,null],
   "FC Barcelona": [
     "Barcelona",
     "BAR",
     "#35499f",
-    null,
+    "barcelona-now.png",
     null
   ],
   "Real Madrid CF": [

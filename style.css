@@ -534,3 +534,14 @@ button.bench-player{width:100%;min-height:44px;text-align:left;border-radius:0}b
 .challenge-question-art.art-crest img.mystery-badge{width:auto;height:88%;max-width:100%;object-fit:fill;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .challenge-question-art.art-crest img[hidden]{display:none}
 .challenge-complete{padding-top:20px}
+
+/* v52: same content width and vertical rhythm as score cards. */
+body[data-page="challenge"] .shell>.header .search{display:none!important}
+body[data-page="favoritos"] #main .fav-center{width:100%;max-width:none;margin:0;padding:0 0 14px;box-sizing:border-box}
+body[data-page="favoritos"] .fav-date-block,body[data-page="favoritos"] .fav-nav,body[data-page="favoritos"] .fav-list{width:100%;box-sizing:border-box}
+body[data-page="favoritos"] .fav-entity{min-height:58px;padding:7px 10px}
+body[data-page="favoritos"] .fav-entity-main .crest,body[data-page="favoritos"] .fav-entity-main .league-mark{width:36px;height:36px;flex-basis:36px}
+.world-crest-tile{width:min(175px,70%);aspect-ratio:1;background-repeat:no-repeat;display:block;pointer-events:none}
+.world-crest-tile.mystery-badge{image-rendering:pixelated}
+.world-crest-canvas{width:min(175px,70%);height:auto;aspect-ratio:1;image-rendering:pixelated}
+.challenge-question .quiz-options:has(.quiz-option:disabled:not(.correct):not(.incorrect)){opacity:.95}
