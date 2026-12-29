@@ -56,10 +56,66 @@ function prepareDynamicCrest(q){let panel=$('#back .modal'),canvas=panel?.queryS
  img.onload=()=>{if(!canvas.isConnected)return;try{if(img.naturalWidth<24)throw Error();let c=canvas.getContext('2d');let r=Math.min(18/img.naturalWidth,18/img.naturalHeight),w=img.naturalWidth*r,h=img.naturalHeight*r;c.drawImage(img,(18-w)/2,(18-h)/2,w,h);status.hidden=true;options.forEach(b=>b.disabled=false)}catch{fail()}};
  img.onerror=fail;img.src=q.logo;setTimeout(()=>{if(!status.hidden&&canvas.isConnected)fail()},7000)
 }
+// New stadiums and careers keep stable source IDs and separate per-mode histories.
+const quizIdentity=s=>String(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const careerIdentity=s=>{let n=quizIdentity(s).replace(/ (?:footballer|soccer player)(?: \d+)?$/,'');return ({'ronaldo':'cristiano ronaldo','alisson':'alisson becker','vinicius junior':'vinicius junior','ronaldinho':'ronaldinho gaucho','neymar jr':'neymar','son heung min':'son heung min','luis suarez':'luis suarez'})[n]||n};
+const stadiumIdentity=s=>{let n=quizIdentity(s).replace(/^estadio /,'').replace(/ stadium$/,'');return ({'wembley':'wembley','westfalenstadion':'signal iduna park','bvb stadion dortmund':'signal iduna park','santiago bernabeu':'santiago bernabeu','alberto j armando':'la bombonera','governador magalhaes pinto':'mineirao','major antonio couto pereira':'couto pereira','nacional julio martinez pradanos':'nacional de chile','centenario':'centenario','defensores del chaco':'defensores del chaco','spotify camp nou':'camp nou','cicero pompeu de toledo':'morumbi'})[n]||n};
+const worldQuizRows={stadium:typeof WORLD_STADIUMS==='undefined'?[]:WORLD_STADIUMS,career:typeof WORLD_CAREERS==='undefined'?[]:WORLD_CAREERS};
+const worldQuizIds=new Set(),worldQuizNames={stadium:new Set(CANCHA_QUIZ.filter(q=>q.mode==='stadium').map(q=>stadiumIdentity(q.opts[q.correct]))),career:new Set(CANCHA_QUIZ.filter(q=>q.mode==='career').map(q=>careerIdentity(q.player)))};
+const quizSourceOK=(mode,u)=>typeof u==='string'&&(mode==='stadium'?/^https:\/\/commons\.wikimedia\.org\/wiki\//.test(u):/^https:\/\/en\.wikipedia\.org\/wiki\//.test(u));
+function quizWorldDifficulty(mode,row){
+ if(mode==='career')return [1,2,3].includes(row[5])?row[5]:3;
+ return WORLD_STADIUM_EASY.includes(row[1])?1:row[2]>=48000?2:3;
+}
+function newWorldQuestion(mode,row,extra=false){
+ if(!Array.isArray(row))return null;
+ const [id,n]=row,stad=mode==='stadium',identity=stad?stadiumIdentity(n):careerIdentity(n),answer=stad?n:row[2],source=stad?row[3]:row[4],key=mode+':'+id;
+ if(typeof n!=='string'||!n||typeof answer!=='string'||!answer||worldQuizIds.has(key)||worldQuizNames[mode].has(identity)||!quizSourceOK(mode,source))return null;
+ if(stad&&(!/^Q\d+$/.test(id)||!row[4]||!/^by(?:-sa)?\/\d\.\d$/.test(row[5])||(extra?!/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(row[10]||''):!/^quiz-world-stadiums-\d+\.webp$/.test(row[6]||'')||!Number.isInteger(row[7]))))return null;
+ if(!stad&&(!/^\d+$/.test(id)||!Number.isInteger(row[3])||row[3]<1900||row[3]>2100))return null;
+ const level=extra?3:quizWorldDifficulty(mode,row),optionKey=stad?stadiumIdentity:crestAliasKey,seen=new Set([optionKey(answer)]),wrong=[];
+ let pool=worldQuizRows[mode],similar=pool.filter(x=>stad?quizWorldDifficulty(mode,x)===level:x[6]===row[6]);
+ for(const list of [similar,pool]){if(!list.length)continue;let start=crestHash(mode+':'+id)%list.length;for(let i=0;i<list.length&&wrong.length<3;i++){let x=list[(start+i)%list.length],o=stad?x[1]:x[2],k=optionKey(o);if(!k||seen.has(k))continue;seen.add(k);wrong.push(o)}}
+ if(wrong.length!==3)return null;
+ let correct=crestHash('answer:'+mode+':'+id)%4;wrong.splice(correct,0,answer);
+ worldQuizIds.add(key);worldQuizNames[mode].add(identity);
+ const q={id:'world-'+mode+'-'+id,mode,level,opts:wrong,correct,source,newWorld:true,detail:stad?'':'Primeiro registro na carreira sênior: '+row[3]+'.',q:stad?'Qual é este estádio?':'Qual foi o primeiro clube registrado na carreira sênior deste jogador?'};
+ if(stad)Object.assign(q,{author:row[4],license:row[5],sheet:row[6],stadiumTile:row[7],sheetRows:row[8],sheetCols:row[9],photo:extra?row[10]:null});else q.player=n.replace(/\s*\(footballer[^)]*\)$/i,'');
+ return q;
+}
+for(const mode of ['stadium','career'])for(const r of worldQuizRows[mode]){let q=newWorldQuestion(mode,r);if(q)CANCHA_QUIZ.push(q)}
+let quizWorldExtras={stadium:[],career:[]},quizWorldSyncing=false;
+function initQuizWorld(){for(const mode of ['stadium','career']){let data=safe('quiz-extra-'+mode+'-v1',[]);if(!Array.isArray(data))continue;for(let r of data){let q=newWorldQuestion(mode,r,true);if(q){CANCHA_QUIZ.push(q);quizWorldExtras[mode].push(r)}}}}
+async function refreshQuizWorld(){
+ if(quizWorldSyncing)return;quizWorldSyncing=true;
+ try{await Promise.allSettled(['stadium','career'].map(async mode=>{
+  let sync=safe('quiz-sync-'+mode+'-v1',{cursor:mode==='stadium'?11:0,at:0});
+  if(Date.now()-(sync.at||0)<6*3600000)return;
+  let at=Date.now(),cursor=Number(sync.cursor)||0;
+  let result=await api('/api/quiz-world?mode='+mode+'&cursor='+cursor);
+  if(!result.available||!Array.isArray(result.questions))return;
+  for(let r of result.questions){let q=newWorldQuestion(mode,r,true);if(q){CANCHA_QUIZ.push(q);quizWorldExtras[mode].push(r)}}
+  save('quiz-extra-'+mode+'-v1',quizWorldExtras[mode]);save('quiz-sync-'+mode+'-v1',{cursor:result.nextCursor||0,at});
+ }));if(state.page==='challenge'&&!state.modal)render()}catch{}finally{quizWorldSyncing=false}
+}
+function worldStadiumMedia(q,done){
+ let visual;
+ if(q.sheet){let x=q.stadiumTile%q.sheetCols/Math.max(1,q.sheetCols-1)*100,y=Math.floor(q.stadiumTile/q.sheetCols)/Math.max(1,q.sheetRows-1)*100;
+  visual='<div class="world-stadium-tile" role="img" aria-label="Fotografia de um estádio" style="background-image:url(./'+esc(q.sheet)+');background-size:'+q.sheetCols*100+'% '+q.sheetRows*100+'%;background-position:'+x+'% '+y+'%"></div>'
+ }else visual='<img class="world-stadium-remote" src="'+esc(q.photo)+'" alt="Fotografia de um estádio"><p class="world-stadium-error" hidden>Foto indisponível. <button class="small-btn" data-skip-world-stadium>Próxima pergunta</button></p>';
+ return '<div class="challenge-question-art art-stadium">'+visual+'</div><small class="stadium-credit">'+esc(q.author)+' · '+link('https://creativecommons.org/licenses/'+q.license+'/','CC '+q.license.toUpperCase())+(q.sheet?' · foto redimensionada':'')+'</small>';
+}
+function prepareWorldStadium(q,done){
+ const img=$('#back .modal .world-stadium-remote');if(!img||done)return;
+ let panel=$('#back .modal'),options=panel.querySelectorAll('[data-challenge-answer]');options.forEach(b=>b.disabled=true);
+ const loaded=()=>{if(img.isConnected&&img.naturalWidth>50)options.forEach(b=>b.disabled=false);else fail()};
+ const fail=()=>{if(img.isConnected){img.hidden=true;img.nextElementSibling.hidden=false}};
+ img.onload=loaded;img.onerror=fail;if(img.complete)loaded();setTimeout(()=>{if(!img.complete)fail()},7000)
+}
 const CHALLENGE_MODES={
  stadium:{title:'Adivinhe o estádio',description:'Reconheça os palcos do futebol.',icon:'ball',css:'stadium'},
  crest:{title:'De quem é o escudo?',description:'Identifique clubes pelo emblema.',icon:'star',css:'crest'},
- career:{title:'Onde tudo começou?',description:'Descubra o primeiro clube profissional.',icon:'profile',css:'career'}
+ career:{title:'Onde tudo começou?',description:'Descubra onde começou a carreira sênior.',icon:'profile',css:'career'}
 };
 const challengeLevels=['','Iniciante','Intermediário','Especialista'];
 let challengeArchiveOpen=false;
@@ -97,13 +153,14 @@ function crestStyle(q,done){
 function challengeQuestion(mode,q,review=false,promoted=false){
  const p=challengeModeProgress(mode);
  if(!q){if(!p.next){state.modal={type:'challenge-player',mode};modal('<div class="challenge-question"><div class="challenge-complete">'+ico('trophy')+'</div><h2 id="modalTitle">Desafio concluído!</h2><p>Você acertou '+p.correct+' de '+p.all.length+' perguntas.</p><button class="primary" data-challenge-review="'+mode+'">Revisar respostas</button><button class="small-btn" data-close>Voltar</button></div>');return}q=p.next}
- const done=Object.hasOwn(state.quiz,q.id),ans=state.quiz[q.id],n=p.all.indexOf(q)+1,questionMedia=q.world?worldCrestMedia(q,done):q.img?'<div class="challenge-question-art art-'+mode+'"><img'+crestStyle(q,done)+' src="./'+esc(q.img)+'" alt="'+(mode==='stadium'?'Fotografia de um estádio':'Escudo de um clube')+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><p hidden>Imagem indisponível. '+(mode==='crest'?'<button class="small-btn" data-retry-crest>Tentar novamente</button>':esc(q.clue))+'</p></div>':'<div class="challenge-person">'+ico('profile')+'<b>'+esc(q.player)+'</b></div>';
+ const done=Object.hasOwn(state.quiz,q.id),ans=state.quiz[q.id],n=p.all.indexOf(q)+1,questionMedia=q.newWorld&&mode==='stadium'?worldStadiumMedia(q,done):q.world?worldCrestMedia(q,done):q.img?'<div class="challenge-question-art art-'+mode+'"><img'+crestStyle(q,done)+' src="./'+esc(q.img)+'" alt="'+(mode==='stadium'?'Fotografia de um estádio':'Escudo de um clube')+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><p hidden>Imagem indisponível. '+(mode==='crest'?'<button class="small-btn" data-retry-crest>Tentar novamente</button>':esc(q.clue))+'</p></div>':'<div class="challenge-person">'+ico('profile')+'<b>'+esc(q.player)+'</b></div>';
  state.modal={type:'challenge-player',mode,id:q.id,review};
  modal('<div class="challenge-question"><button class="quiz-back" data-close>'+ico('left')+'Voltar</button><h2 id="modalTitle">'+esc(CHALLENGE_MODES[mode].title)+'</h2><div class="challenge-question-meta"><span>'+challengeLevels[q.level]+'</span><span>'+n+' de '+p.all.length+'</span></div><div class="challenge-question-bar" role="progressbar" aria-valuenow="'+p.answered+'" aria-valuemax="'+p.all.length+'" aria-valuemin="0"><span style="width:'+p.pct+'%"></span></div>'+questionMedia+'<h3>'+esc(q.q)+'</h3>'+quizOptions(q,done,ans,'challenge-answer')+(done?'<div class="quiz-feedback '+(ans===q.correct?'correct':'incorrect')+'" role="status"><strong>'+ico(ans===q.correct?'check':'info')+(ans===q.correct?'Resposta correta!':'Resposta: '+esc(q.opts[q.correct]))+'</strong>'+(mode==='crest'?'':'<p>'+esc(q.detail)+'</p>')+(promoted?'<p>Nova patente: '+esc(quizProgress().rank[0])+'!</p>':'')+(q.source?'<small>'+link(q.source,q.author?'Foto: '+q.author:'Fonte da informação')+(q.license?' · '+link('https://creativecommons.org/licenses/'+q.license+'/','Licença Creative Commons'):'')+'</small>':'')+'</div><button class="primary challenge-continue" data-challenge-next="'+mode+'">'+(review?(n===p.all.length?'Finalizar revisão':'Próxima resposta'):(p.next?'Próxima pergunta':'Ver resultado'))+ico('right')+'</button>':'')+'</div>');
- const panel=$('#back .modal');panel.scrollTop=done&&!review?panel.scrollHeight:0;if(q.world&&q.logo&&!done)prepareDynamicCrest(q);
+ const panel=$('#back .modal');panel.scrollTop=done&&!review?panel.scrollHeight:0;if(q.world&&q.logo&&!done)prepareDynamicCrest(q);if(q.newWorld&&q.mode==='stadium')prepareWorldStadium(q,done);
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if('skipWorldStadium'in d){let id=state.modal?.id;if(id)worldCrestSkipped.add(id);challengeQuestion('stadium');return}
  if('skipCrest'in d){let id=state.modal?.id;if(id)worldCrestSkipped.add(id);challengeQuestion('crest');return}
  if('retryCrest'in d){const q=CANCHA_QUIZ.find(x=>x.id===state.modal?.id);if(q)challengeQuestion(q.mode,q);return}
  if(!['challengeMode','challengeAnswer','challengeNext','challengeReview','challengeArchive'].some(x=>x in d))return;
