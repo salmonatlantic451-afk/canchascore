@@ -567,3 +567,9 @@ body[data-page="favoritos"] .fav-entity-main .crest,body[data-page="favoritos"] 
 .quiz-ready-media.world-stadium-tile{display:block;height:auto;max-height:100%;object-fit:contain}.quiz-ready-media.quiz-player-portrait{display:block}
 /* Reuse the home-screen mark in the center of detail headers without a black tile over the team gradient. */
 .match-page-brand.match-brand-icon{display:grid;place-items:center;width:52px;height:48px;overflow:hidden;line-height:0;justify-self:center}.match-brand-icon img{width:52px;height:52px;object-fit:contain;mix-blend-mode:screen;filter:hue-rotate(8deg) saturate(1.12)}
+
+/* Match hero: independent scorers under their own team, in the crest grid. */
+.match-centre .live-versus{row-gap:8px}
+.match-centre .match-scorers{grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;margin:0;min-width:0;color:#dedede;font-size:11.5px;line-height:1.3;font-weight:450;text-align:center}
+.match-centre .match-scorers.home{grid-column:1}.match-centre .match-scorers.away{grid-column:3}.match-centre .match-scorers:empty,.media-slot:empty{display:none}
+.match-centre .match-scorers>span{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;max-width:100%}.match-centre .match-scorers>span>span:last-child{min-width:0;overflow-wrap:anywhere}.match-centre .match-scorers .event-symbol,.match-centre .match-scorers .ico{width:12px;height:12px;flex:0 0 12px}
