@@ -565,3 +565,5 @@ body[data-page="favoritos"] .fav-entity-main .crest,body[data-page="favoritos"] 
 @media(prefers-reduced-motion:reduce){.quiz-loading-art{animation:none}}
 
 .quiz-ready-media.world-stadium-tile{display:block;height:auto;max-height:100%;object-fit:contain}.quiz-ready-media.quiz-player-portrait{display:block}
+/* Reuse the home-screen mark in the center of detail headers without a black tile over the team gradient. */
+.match-page-brand.match-brand-icon{display:grid;place-items:center;width:52px;height:48px;overflow:hidden;line-height:0;justify-self:center}.match-brand-icon img{width:52px;height:52px;object-fit:contain;mix-blend-mode:screen;filter:hue-rotate(8deg) saturate(1.12)}
