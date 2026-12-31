@@ -585,3 +585,5 @@ body[data-page="favoritos"] .fav-entity-main .crest,body[data-page="favoritos"] 
 body.match-page-open :is(.shell,#main,.match-centre){overflow:visible}
 .match-centre .match-sticky{position:sticky;top:0;z-index:35;background:#141414}
 .match-centre .match-page-content{min-height:calc(100dvh - 47px);box-sizing:border-box;align-content:start}
+
+.feed-sync-warning{display:flex;align-items:center;gap:8px;color:var(--muted,#a4a7aa);font-size:12px;padding:8px 3px}.feed-sync-warning svg{width:15px;height:15px;flex:none;color:#ff9a39}
